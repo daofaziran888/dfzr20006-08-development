@@ -91,6 +91,8 @@ desktop.ini
 *.db
 *.pid
 *.seed
+# 补训接续等需要跨服务重启保留的本地状态
+backend/.state/
 
 # BEGIN LOCAL BUILD EXCLUSIONS
 **/.git/**

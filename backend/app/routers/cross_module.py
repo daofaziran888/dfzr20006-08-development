@@ -1,7 +1,7 @@
 """跨模块业务流程API端点。"""
 from __future__ import annotations
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Body, Query
 
 from app import business_rules as br
 from app.schemas import ActionResult
@@ -77,6 +77,63 @@ def plan_to_drill(plan_id: int) -> dict:
 @router.get("/drill-to-training/{drill_id}")
 def drill_to_training(drill_id: int) -> dict:
     return br.drill_to_training(drill_id)
+
+
+# ---- 演练补训接续：报名回执 → 课次 → 培训确认 → 办结 ----
+
+@router.get("/drill-retraining/{drill_id}")
+def drill_retraining(drill_id: int) -> dict:
+    """回查某场演练的补训建议、报名回执、课次与待办。"""
+    from app.services import retrain as retrain_module
+    return retrain_module.retrain_service.by_drill(drill_id)
+
+
+@router.post("/drill-retraining/{drill_id}/enroll")
+def drill_retraining_enroll(drill_id: int, payload: dict = Body(default_factory=dict)) -> dict:
+    """按待补训演练登记报名，同一演练同一班组只算一次有效补训。"""
+    from app.services import retrain as retrain_module
+    body = payload or {}
+    return retrain_module.retrain_service.enroll(
+        drill_id=drill_id,
+        team=body.get("班组") or body.get("team") or "",
+        participants=body.get("参训人数", body.get("participants")),
+        owner=body.get("负责人") or body.get("owner"),
+        accepted_count=body.get("实际受理人数", body.get("accepted_count")),
+        idempotency_key=body.get("idempotency_key") or body.get("幂等键"),
+        arrange=bool(body.get("arrange", True)),
+    )
+
+
+@router.post("/retraining/{continuity_no}/confirm")
+def retraining_confirm(continuity_no: str, payload: dict = Body(default_factory=dict)) -> dict:
+    """安全培训按接续号确认参训班组。"""
+    from app.services import retrain as retrain_module
+    body = payload or {}
+    return retrain_module.retrain_service.confirm_session(
+        continuity_no,
+        team=body.get("班组") or body.get("team"),
+        owner=body.get("负责人") or body.get("owner"),
+    )
+
+
+@router.post("/retraining/{continuity_no}/complete")
+def retraining_complete(continuity_no: str, payload: dict = Body(default_factory=dict)) -> dict:
+    """安全培训登记办结，完训结论同步演练待办。"""
+    from app.services import retrain as retrain_module
+    body = payload or {}
+    return retrain_module.retrain_service.complete(
+        continuity_no,
+        team=body.get("班组") or body.get("team"),
+        conclusion=body.get("完训结论") or body.get("conclusion"),
+        owner=body.get("负责人") or body.get("owner"),
+    )
+
+
+@router.get("/retraining-obligations")
+def retraining_obligations() -> dict:
+    """报名成功但尚未完训的补训义务。"""
+    from app.services import retrain as retrain_module
+    return retrain_module.retrain_service.obligations()
 
 
 # ---- Flow 7: 设备检测 → 物资供应 ----

@@ -245,11 +245,24 @@ def drill_to_training(drill_id: int) -> dict[str, Any]:
     if participants < 10:
         reason += f"参演人数 {participants} 不足10人；"
 
+    # 补训建议与已登记的接续办理合并返回，演练页可直接看到哪些班组已报名、
+    # 哪些课次还在等待确认。这里只读，不会因为补录评分改变既有报名依据。
+    from app.services.retrain import retrain_service
+
+    retraining = retrain_service.by_drill(drill_id)
     return {
         "ok": True,
         "needs_training": needs_training,
         "reason": reason.strip("；"),
         "drill": drill,
+        "补训建议": reason.strip("；"),
+        "补训接续": {
+            "有效补训数": retraining.get("有效补训数", 0),
+            "报名": retraining.get("报名", []),
+            "课次": retraining.get("课次", []),
+            "演练待办": retraining.get("演练待办", []),
+            "可接续办理": retraining.get("可接续办理", False),
+        },
     }
 
 
